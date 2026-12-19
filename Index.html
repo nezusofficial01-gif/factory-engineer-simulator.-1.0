@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Factory Engineer Simulator — Prototype 01</title>
+<style>
+:root{--bg:#071522;--panel:rgba(7,21,34,.88);--line:rgba(125,190,220,.28);--cyan:#56ccf2;--yellow:#f2c94c;--white:#eaf4fa}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071522;color:var(--white);font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#topbar{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.brand,.hud,.panel,.controls button,.camera button{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(8px);border-radius:12px}
+.brand{padding:8px 11px;font-size:12px;font-weight:800;letter-spacing:.08em}.brand small{display:block;color:#9bb4c5;font-weight:500;letter-spacing:0}
+.hud{padding:8px 10px;font-size:11px;color:#b9d1df;text-align:right}.hud strong{color:var(--cyan)}
+.camera{position:fixed;top:75px;right:10px;display:flex;gap:5px}
+button{color:var(--white);font:inherit;cursor:pointer;touch-action:manipulation}
+.camera button,.controls button{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:9px 11px;font-size:11px}
+.camera button.active{border-color:var(--cyan);color:var(--cyan);background:rgba(25,89,117,.55)}
+#joystick{position:fixed;left:22px;bottom:25px;width:116px;height:116px;border-radius:50%;border:1px solid rgba(180,220,240,.32);background:rgba(8,25,40,.38);display:flex;align-items:center;justify-content:center}
+#stick{width:48px;height:48px;border-radius:50%;background:rgba(86,204,242,.55);border:2px solid rgba(220,245,255,.65);box-shadow:0 0 18px rgba(86,204,242,.2)}
+#actions{position:fixed;right:18px;bottom:24px;display:flex;flex-direction:column;align-items:flex-end;gap:9px}
+#interact{background:rgba(242,201,76,.94);color:#15212a;border:0;border-radius:14px;padding:14px 18px;font-weight:800;min-width:118px;box-shadow:0 5px 20px #0006}
+#hint{font-size:11px;color:#c4d8e5;background:var(--panel);padding:7px 10px;border:1px solid var(--line);border-radius:9px;max-width:180px;text-align:right}
+#machinePanel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(330px,calc(100vw - 34px));padding:16px;background:rgba(5,17,29,.96);border:1px solid rgba(86,204,242,.55);border-radius:16px;display:none;box-shadow:0 15px 50px #0009}
+#machinePanel h2{margin:0 0 4px;font-size:18px}#machinePanel p{margin:0 0 13px;color:#9eb7c7;font-size:12px}
+.stat{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid #ffffff18;font-size:12px}.stat b{color:var(--cyan)}
+#closePanel{margin-top:12px;width:100%;padding:10px;border:1px solid var(--line);background:#15374a;border-radius:9px}
+#toast{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#071522eF;border:1px solid var(--cyan);border-radius:10px;padding:10px 14px;font-size:12px;display:none;pointer-events:none}
+#footer{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);font-size:9px;color:#7e9aab;white-space:nowrap;pointer-events:none}
+@media(min-width:800px){#joystick{width:130px;height:130px;left:30px;bottom:30px}#stick{width:54px;height:54px}}
+</style>
+</head>
+<body>
+<div id="topbar">
+ <div class="brand">FACTORY ENGINEER SIMULATOR<small>INDUSTRIAL RPG · PROTOTYPE 01</small></div>
+ <div class="hud">AREA: <strong>ASSEMBLY HALL</strong><br>SHIFT 1 · 08:00</div>
+</div>
+<div class="camera">
+ <button data-cam="fps" class="active">FPS</button><button data-cam="tps">TPS</button><button data-cam="strategic">STRATEGIC</button>
+</div>
+<div id="joystick"><div id="stick"></div></div>
+<div id="actions"><div id="hint">Dekati mesin untuk melakukan inspeksi.</div><button id="interact">INTERACT</button></div>
+<div id="machinePanel">
+ <h2 id="machineName">Machine</h2><p id="machineType">Production equipment</p>
+ <div class="stat"><span>Status</span><b id="machineStatus">RUNNING</b></div>
+ <div class="stat"><span>Cycle time</span><b id="machineCycle">12 sec/unit</b></div>
+ <div class="stat"><span>Availability</span><b id="machineAvail">96%</b></div>
+ <div class="stat"><span>Condition</span><b id="machineCondition">Good</b></div>
+ <button id="closePanel">CLOSE INSPECTION</button>
+</div>
+<div id="toast"></div>
+<div id="footer">Prototype controls: joystick / WASD · swipe layar untuk mengubah arah pandang</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9bb6c3);
+scene.fog = new THREE.Fog(0x9bb6c3, 28, 85);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+
+const camera = new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,150);
+const hemi = new THREE.HemisphereLight(0xe8f6ff,0x34414a,2.1); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff0d6,2.2); sun.position.set(-12,22,10); sun.castShadow=true; sun.shadow.mapSize.set(1024,1024); scene.add(sun);
+
+const mat=(color,roughness=.75,metalness=.05)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+const floorMat=mat(0x687982), wallMat=mat(0xb9c6c9), dark=mat(0x263844), yellow=mat(0xf2c94c), blue=mat(0x287da3), steel=mat(0x899ba4,.42,.55), green=mat(0x3a9b72);
+function box(w,h,d,m,x,y,z, parent=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
+const floor= new THREE.Mesh(new THREE.PlaneGeometry(58,42),floorMat);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(58,29,0x344d58,0x82939a);grid.position.y=.012;scene.add(grid);
+// Factory walls and roof beams
+box(58,7,.5,wallMat,0,3.5,-21);box(.5,7,42,wallMat,-29,3.5,0);box(.5,7,42,wallMat,29,3.5,0);
+for(let x=-24;x<=24;x+=12){box(.28,7,.28,steel,x,3.5,-20.6);box(.28,7,.28,steel,x,3.5,20.6);box(.22,.22,42,steel,x,6.8,0)}
+// windows and industrial columns
+for(let x=-20;x<=20;x+=8){box(3,1.6,.12,mat(0x6e9eae,.3),x,5.1,-20.72);box(.18,6.8,.18,blue,x-2,3.4,-20.8);box(.18,6.8,.18,blue,x+2,3.4,-20.8)}
+// production lanes
+for(let z=-10;z<=10;z+=10){box(42,.08,.18,yellow,0,.05,z)}
+// conveyor
+box(18,.55,1.8,dark,1,.8,-2);box(17,.12,1.55,steel,1,1.12,-2);
+for(let x=-7;x<=9;x+=1.3){const roller=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,1.7,12),steel);roller.rotation.z=Math.PI/2;roller.position.set(x,1.05,-2);scene.add(roller)}
+// crates / workstations
+for(let i=0;i<5;i++){box(1.1,1.1,1.1,mat(i%2?0xb77942:0x9a633a),-16+i*2.2,.55,11)}
+box(5,1.2,2,blue,-18,.6,-6);box(4,1.2,2,blue,18,.6,7);
+box(4,.15,2,yellow,0,2.2,-2);
+
+const machines=[];
+function makeMachine(name,type,x,z,color,cycle,availability){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ box(2.4,1.65,2,mat(color),0,.9,0,g);
+ box(2.55,.18,2.12,yellow,0,1.78,0,g);
+ box(.72,.9,.16,dark,0,1.02,1.06,g);
+ box(.35,.35,.12,green,.68,1.32,1.07,g);
+ box(.65,.12,.65,steel,-.55,1.85,-.4,g);
+ const pipe=box(.16,.7,.16,steel,.8,2.12,-.65,g);pipe.rotation.z=.25;
+ const label=box(.85,.28,.035,mat(0x132c3b),0,1.4,1.09,g);
+ const m={name,type,group:g,cycle,availability,condition:availability>95?'Good':'Needs attention'};
+ machines.push(m);return m;
+}
+makeMachine('CUTTING MACHINE 01','Wire cutting & stripping',-9,-7,0x286f91,4.8,98);
+makeMachine('CRIMPING PRESS 02','Terminal crimping process',2,7,0x477d83,2.6,96);
+makeMachine('ASSEMBLY STATION 03','Harness sub-assembly',13,-7,0x6d7780,12,91);
+
+// Simple playable engineer character
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.72,4,8),blue);body.position.y=.9;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.24,16,12),mat(0xd6a77f));head.position.y=1.55;head.castShadow=true;player.add(head);
+const helmet=new THREE.Mesh(new THREE.SphereGeometry(.27,16,8,0,Math.PI*2,0,Math.PI/2),yellow);helmet.position.y=1.67;player.add(helmet);
+const pack=box(.42,.5,.2,dark,0,1.05,-.34,player);
+player.position.set(0,0,14);
+
+let yaw=0,pitch=-.08,camMode='fps',moveX=0,moveY=0,activeMachine=null;
+const clock=new THREE.Clock();
+const tmp=new THREE.Vector3();
+function setCameraMode(mode){camMode=mode;document.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('active',b.dataset.cam===mode));toast(mode==='fps'?'First Person View':mode==='tps'?'Third Person View':'Strategic Overview');}
+document.querySelectorAll('[data-cam]').forEach(b=>b.addEventListener('click',()=>setCameraMode(b.dataset.cam)));
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display='none',1400)}
+function updateCamera(){
+ const target=new THREE.Vector3(player.position.x,1.45,player.position.z);
+ if(camMode==='fps'){
+  camera.position.copy(target);camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
+ }else if(camMode==='tps'){
+  const offset=new THREE.Vector3(0,2.9,6.5).applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
+  camera.position.copy(target).add(offset);camera.lookAt(target.x,target.y+.15,target.z);
+ }else{
+  camera.position.set(player.position.x,27,player.position.z+10);camera.lookAt(player.position.x,0,player.position.z);camera.rotation.z=0;
+ }
+}
+function nearestMachine(){
+ let best=null,dist=999;
+ for(const m of machines){const d=player.position.distanceTo(m.group.position);if(d<dist){dist=d;best=m}}
+ return dist<4.2?best:null;
+}
+function inspect(){
+ const m=nearestMachine();
+ if(!m){toast('Tidak ada mesin dalam jangkauan inspeksi.');return}
+ activeMachine=m;
+ document.getElementById('machineName').textContent=m.name;
+ document.getElementById('machineType').textContent=m.type;
+ document.getElementById('machineCycle').textContent=m.cycle+' sec/unit';
+ document.getElementById('machineAvail').textContent=m.availability+'%';
+ document.getElementById('machineCondition').textContent=m.condition;
+ document.getElementById('machineStatus').textContent='RUNNING';
+ document.getElementById('machinePanel').style.display='block';
+}
+document.getElementById('interact').addEventListener('click',inspect);
+document.getElementById('closePanel').addEventListener('click',()=>document.getElementById('machinePanel').style.display='none');
+
+// Touch joystick
+const joy=document.getElementById('joystick'),stick=document.getElementById('stick');
+let joyPointer=null;
+function joyMove(e){const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const max=37,len=Math.hypot(dx,dy);if(len>max){dx=dx/len*max;dy=dy/len*max}stick.style.transform=`translate(${dx}px,${dy}px)`;moveX=dx/max;moveY=dy/max}
+joy.addEventListener('pointerdown',e=>{joyPointer=e.pointerId;joy.setPointerCapture(e.pointerId);joyMove(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyPointer)joyMove(e)});
+function joyEnd(e){if(e.pointerId===joyPointer){joyPointer=null;moveX=0;moveY=0;stick.style.transform='translate(0,0)'}}
+joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+
+// Swipe on open scene rotates camera (not over controls)
+let lookPointer=null,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{lookPointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(lookPointer!==e.pointerId)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;yaw-=dx*.005;pitch=Math.max(-1.0,Math.min(.55,pitch-dy*.004)});
+renderer.domElement.addEventListener('pointerup',e=>{if(e.pointerId===lookPointer)lookPointer=null});
+renderer.domElement.addEventListener('pointercancel',e=>{if(e.pointerId===lookPointer)lookPointer=null});
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='e'||e.key==='E')inspect()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function animate(){
+ requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
+ let x=moveX+(keys.d?1:0)-(keys.a?1:0),z=moveY+(keys.s?1:0)-(keys.w?1:0);
+ const len=Math.hypot(x,z);if(len>1){x/=len;z/=len}
+ const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+ const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+ const direction=forward.multiplyScalar(-z).add(right.multiplyScalar(x));
+ if(direction.lengthSq()>.001){direction.normalize();player.position.addScaledVector(direction,dt*5.2);player.rotation.y=Math.atan2(direction.x,direction.z)}
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-26,26);player.position.z=THREE.MathUtils.clamp(player.position.z,-18,18);
+ updateCamera();
+ const near=nearestMachine();
+ document.getElementById('hint').textContent=near?`Mesin terdekat: ${near.name} · tekan INTERACT`:'Dekati mesin untuk melakukan inspeksi.';
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+document.getElementById('machinePanel').addEventListener('pointerdown',e=>e.stopPropagation());
+</script>
+</body>
+</html>
